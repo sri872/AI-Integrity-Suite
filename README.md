@@ -50,7 +50,7 @@ AI Integrity Suite brings together four modules under one interface:
 | --- | --- | --- | --- |
 | **MNIST Digit CNN** | Trained Deep Learning (Keras) | Trained (`models/digit_model.keras`) | Recorded 98.75% test accuracy (3 epochs, 60k train / 10k test). |
 | **VoxDetect Signals** | Acoustic DSP + Heuristics | Active | Wav2Vec2 deepfake & voiceprint weights are **not** bundled or integrated. |
-| **Voice Anti-Spoof** | MFCC + Random Forest | Not trained locally | Pipeline ready; ASVspoof 2019 LA (~7.6 GB) not downloaded locally. |
+| **Voice Anti-Spoof** | MFCC + Random Forest | Trained (`models/voice_antispoof_baseline.pkl`) | Recorded 94.07% dev accuracy (25,380 train / 24,844 dev; bonafide recall 45.60%, spoof recall 99.61%). |
 | **NLP Context** | TF-IDF + Logistic Regression | Demo Ready | Trained on 60 bundled synthetic samples (`data/voice_context_dataset.csv`). |
 
 ---

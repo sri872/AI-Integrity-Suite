@@ -28,6 +28,9 @@ def main():
 
     print(f"Development accuracy: {results['accuracy']:.4f}")
     print(f"Training samples: {results['train_count']} | Development samples: {results['dev_count']}")
+    print(f"Skipped train: {results.get('skipped_train', 0)} | Skipped dev: {results.get('skipped_dev', 0)}")
+    print(f"Duration: {results.get('duration_seconds', 0.0):.2f}s")
+    print(f"Confusion matrix (labels={results.get('labels')}): {results.get('confusion_matrix')}")
     print("Classification report:")
     for label, metrics in results["report"].items():
         if isinstance(metrics, dict):

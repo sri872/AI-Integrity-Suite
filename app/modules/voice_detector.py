@@ -53,28 +53,59 @@ def extract_audio_features(path):
     return features
 
 
+def _extract_one(args):
+    audio_path_str, label = args
+    try:
+        return extract_audio_features(audio_path_str), label, None
+    except Exception as exc:
+        return None, None, f"{audio_path_str}: {exc}"
+
+
 def _extract_split_features(df):
-    features, labels = [], []
-    skipped = 0
+    items = []
     for row in df.itertuples(index=False):
         audio_path = Path(row.path)
         if not audio_path.is_absolute():
             audio_path = ROOT / audio_path
-        try:
-            features.append(extract_audio_features(audio_path))
-            labels.append(str(row.label))
-        except Exception as exc:
-            skipped += 1
-            logger.warning("Skipping unreadable audio %s: %s", audio_path, exc)
+        items.append((str(audio_path), str(row.label)))
+
+    features, labels = [], []
+    skipped = 0
+
+    if len(items) >= 200:
+        from concurrent.futures import ProcessPoolExecutor
+        import os
+
+        workers = min(8, os.cpu_count() or 4)
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for feat, lbl, err in pool.map(_extract_one, items, chunksize=64):
+                if err is not None:
+                    skipped += 1
+                    logger.warning("Skipping unreadable audio %s", err)
+                else:
+                    features.append(feat)
+                    labels.append(lbl)
+    else:
+        for audio_path_str, label in items:
+            try:
+                features.append(extract_audio_features(audio_path_str))
+                labels.append(label)
+            except Exception as exc:
+                skipped += 1
+                logger.warning("Skipping unreadable audio %s: %s", audio_path_str, exc)
+
     return features, labels, skipped
 
 
 def train_from_manifest(manifest_path=None):
+    import time
     import pandas as pd
     from sklearn.ensemble import RandomForestClassifier
-    from sklearn.metrics import accuracy_score, classification_report
+    from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
     from sklearn.pipeline import make_pipeline
     from sklearn.impute import SimpleImputer
+
+    t0 = time.time()
 
     manifest_path = Path(manifest_path or MANIFEST_PATH)
     if not manifest_path.exists():
@@ -126,6 +157,9 @@ def train_from_manifest(manifest_path=None):
     pred = clf.predict(X_dev)
     accuracy = float(accuracy_score(y_dev, pred))
     report = classification_report(y_dev, pred, output_dict=True, zero_division=0)
+    labels_order = sorted(set(y_train) | set(y_dev))
+    cm = confusion_matrix(y_dev, pred, labels=labels_order).tolist()
+    duration_seconds = float(time.time() - t0)
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     with MODEL_PATH.open("wb") as f:
@@ -133,10 +167,14 @@ def train_from_manifest(manifest_path=None):
 
     meta = {
         "dev_accuracy": accuracy,
+        "labels": labels_order,
+        "confusion_matrix": cm,
+        "classification_report": report,
         "train_count": len(y_train),
         "dev_count": len(y_dev),
         "skipped_train": skipped_train,
         "skipped_dev": skipped_dev,
+        "duration_seconds": duration_seconds,
         "classes": sorted(set(y_train)),
         "trained_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -145,11 +183,14 @@ def train_from_manifest(manifest_path=None):
     return {
         "accuracy": accuracy,
         "report": report,
+        "labels": labels_order,
+        "confusion_matrix": cm,
         "model_path": str(MODEL_PATH),
         "train_count": len(y_train),
         "dev_count": len(y_dev),
         "skipped_train": skipped_train,
         "skipped_dev": skipped_dev,
+        "duration_seconds": duration_seconds,
     }
 
 
